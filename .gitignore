@@ -1,0 +1,15 @@
+# Variaveis de ambiente locais (nao versionar)
+.env
+.env.local
+.env.*.local
+
+# Maven
+target/
+
+# IDEs e Sistema
+.idea/
+.vscode/
+*.iml
+.DS_Store
+*.swp
+*.swo

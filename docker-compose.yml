@@ -1,0 +1,165 @@
+services:
+  # ============================================================
+  # Bancos de Dados PostgreSQL isolados (um por microsservico)
+  # ============================================================
+  project-db:
+    image: postgres:16-alpine
+    container_name: mostra-project-db
+    env_file:
+      - .env
+    environment:
+      POSTGRES_DB: ${PROJECT_DB_NAME}
+      POSTGRES_USER: ${PROJECT_DB_USER}
+      POSTGRES_PASSWORD: ${PROJECT_DB_PASSWORD}
+    ports:
+      - "${PROJECT_DB_PORT}:5432"
+    volumes:
+      - project_db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - mostra-network
+
+  infrastructure-db:
+    image: postgres:16-alpine
+    container_name: mostra-infrastructure-db
+    env_file:
+      - .env
+    environment:
+      POSTGRES_DB: ${INFRASTRUCTURE_DB_NAME}
+      POSTGRES_USER: ${INFRASTRUCTURE_DB_USER}
+      POSTGRES_PASSWORD: ${INFRASTRUCTURE_DB_PASSWORD}
+    ports:
+      - "${INFRASTRUCTURE_DB_PORT}:5432"
+    volumes:
+      - infrastructure_db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - mostra-network
+
+  scheduling-db:
+    image: postgres:16-alpine
+    container_name: mostra-scheduling-db
+    env_file:
+      - .env
+    environment:
+      POSTGRES_DB: ${SCHEDULING_DB_NAME}
+      POSTGRES_USER: ${SCHEDULING_DB_USER}
+      POSTGRES_PASSWORD: ${SCHEDULING_DB_PASSWORD}
+    ports:
+      - "${SCHEDULING_DB_PORT}:5432"
+    volumes:
+      - scheduling_db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - mostra-network
+
+  # ============================================================
+  # Microsservicos Quarkus (Java 25)
+  # ============================================================
+  users:
+    build:
+      context: ./users
+      dockerfile: Dockerfile
+    container_name: mostra-users
+    env_file:
+      - .env
+    environment:
+      HTTP_PORT: 8080
+      JWT_LIFESPAN: ${JWT_LIFESPAN}
+    ports:
+      - "${USERS_PORT}:8080"
+    networks:
+      - mostra-network
+
+  project-service:
+    build:
+      context: ./project-service
+      dockerfile: Dockerfile
+    container_name: mostra-project-service
+    env_file:
+      - .env
+    environment:
+      HTTP_PORT: 8081
+      DB_HOST: project-db
+      DB_PORT: 5432
+      DB_NAME: ${PROJECT_DB_NAME}
+      DB_USER: ${PROJECT_DB_USER}
+      DB_PASSWORD: ${PROJECT_DB_PASSWORD}
+    ports:
+      - "${PROJECT_SERVICE_PORT}:8081"
+    depends_on:
+      project-db:
+        condition: service_healthy
+    networks:
+      - mostra-network
+
+  infrastructure-service:
+    build:
+      context: ./infrastructure-service
+      dockerfile: Dockerfile
+    container_name: mostra-infrastructure-service
+    env_file:
+      - .env
+    environment:
+      HTTP_PORT: 8082
+      DB_HOST: infrastructure-db
+      DB_PORT: 5432
+      DB_NAME: ${INFRASTRUCTURE_DB_NAME}
+      DB_USER: ${INFRASTRUCTURE_DB_USER}
+      DB_PASSWORD: ${INFRASTRUCTURE_DB_PASSWORD}
+    ports:
+      - "${INFRASTRUCTURE_SERVICE_PORT}:8082"
+    depends_on:
+      infrastructure-db:
+        condition: service_healthy
+    networks:
+      - mostra-network
+
+  scheduling-service:
+    build:
+      context: ./scheduling-service
+      dockerfile: Dockerfile
+    container_name: mostra-scheduling-service
+    env_file:
+      - .env
+    environment:
+      HTTP_PORT: 8083
+      DB_HOST: scheduling-db
+      DB_PORT: 5432
+      DB_NAME: ${SCHEDULING_DB_NAME}
+      DB_USER: ${SCHEDULING_DB_USER}
+      DB_PASSWORD: ${SCHEDULING_DB_PASSWORD}
+      PROJECT_SERVICE_URL: http://project-service:8081/projects
+      INFRASTRUCTURE_SERVICE_URL: http://infrastructure-service:8082/rooms
+    ports:
+      - "${SCHEDULING_SERVICE_PORT}:8083"
+    depends_on:
+      scheduling-db:
+        condition: service_healthy
+      project-service:
+        condition: service_started
+      infrastructure-service:
+        condition: service_started
+    networks:
+      - mostra-network
+
+volumes:
+  project_db_data:
+  infrastructure_db_data:
+  scheduling_db_data:
+
+networks:
+  mostra-network:
+    driver: bridge
